@@ -23,6 +23,8 @@ namespace deltaprobe {
         std::string_view event;
         std::string_view detail;
         std::source_location location;
+
+        [[nodiscard]] char const* comment() const noexcept;
     };
 
     using violation_handler_t = void (*)(violation_info const&);
@@ -45,16 +47,26 @@ namespace deltaprobe {
             static_cast<int>(info.event.size()), info.event.data());
     }
 
+    inline char const* violation_info::comment() const noexcept
+    {
+        thread_local std::array<char, 512> buf{};
+        int const n{std::snprintf(buf.data(), buf.size(),
+            "%s:%u (%s): ", location.file_name(),
+            static_cast<unsigned>(location.line()), location.function_name())};
+        if (n > 0 && static_cast<std::size_t>(n) < buf.size())
+        {
+            format_violation(*this, buf.data() + n,
+                buf.size() - static_cast<std::size_t>(n));
+        }
+        return buf.data();
+    }
+
     namespace detail {
 
         [[noreturn]] inline void default_violation_handler(
             violation_info const& info)
         {
-            std::array<char, 512> buf{};
-            format_violation(info, buf.data(), buf.size());
-            std::fprintf(stderr, "%s:%u (%s): %s\n", info.location.file_name(),
-                static_cast<unsigned>(info.location.line()),
-                info.location.function_name(), buf.data());
+            std::fprintf(stderr, "%s\n", info.comment());
             std::abort();
         }
 
@@ -70,7 +82,7 @@ namespace deltaprobe {
     inline violation_handler_t set_violation_handler(
         violation_handler_t const h) noexcept
     {
-        auto const next = h ? h : &default_violation_handler;
+        auto const next{h ? h : &detail::default_violation_handler};
         return detail::violation_handler_slot().exchange(
             next, std::memory_order_acq_rel);
     }
@@ -89,7 +101,7 @@ namespace deltaprobe {
     {
     public:
         explicit scoped_violation_handler(violation_handler_t const h) noexcept
-          : prev_(set_violation_handler(h))
+          : prev_{set_violation_handler(h)}
         {
         }
 
