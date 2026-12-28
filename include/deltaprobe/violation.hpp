@@ -45,17 +45,18 @@ namespace deltaprobe {
             static_cast<int>(info.event.size()), info.event.data());
     }
 
-    inline void default_violation_handler(violation_info const& info)
-    {
-        std::array<char, 512> buf{};
-        format_violation(info, buf.data(), buf.size());
-        std::fprintf(stderr, "%s:%u (%s): %s\n", info.location.file_name(),
-            static_cast<unsigned>(info.location.line()),
-            info.location.function_name(), buf.data());
-        std::abort();
-    }
-
     namespace detail {
+
+        [[noreturn]] inline void default_violation_handler(
+            violation_info const& info)
+        {
+            std::array<char, 512> buf{};
+            format_violation(info, buf.data(), buf.size());
+            std::fprintf(stderr, "%s:%u (%s): %s\n", info.location.file_name(),
+                static_cast<unsigned>(info.location.line()),
+                info.location.function_name(), buf.data());
+            std::abort();
+        }
 
         inline std::atomic<violation_handler_t>&
         violation_handler_slot() noexcept
